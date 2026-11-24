@@ -1,6 +1,7 @@
+import os
 import asyncio
 import flet as ft
-from convertidor import procesar_pedidos
+from convertidor import procesar_pedidos, procesar_pedidos_novo
 
 
 async def main(page: ft.Page):
@@ -8,7 +9,10 @@ async def main(page: ft.Page):
     page.vertical_alignment = ft.MainAxisAlignment.CENTER
     page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
 
-    archivo_seleccionado = {"path": None}
+    archivos_seleccionados = {
+        "diacenca": None,
+        "novo": None,
+    }
 
     CLAVE_MAPEO = "convertidor_app.rutas"
     CLAVE_SALIDA = "convertidor_app.ruta_salida"
@@ -36,26 +40,55 @@ async def main(page: ft.Page):
         selectable=True,
         color=ft.Colors.BLUE_700,
     )
-    
-    txt_ruta_zonas =ft.Text(
-      value=f"Ruta para las zonas: {ruta_zona_modelo_inicial}" or "No configurada una ruta para leer las zonas",
-      selectable=True,
-      color=ft.Colors.BLUE_700,  
+    txt_ruta_zonas = ft.Text(
+        value=f"Ruta para las zonas: {ruta_zona_modelo_inicial or 'No configurada'}",
+        selectable=True,
+        color=ft.Colors.BLUE_700,
     )
 
-    warning_text = ft.Text(value="Ningún Archivo Seleccionado", size=20)
+    # Textos de estado para cada archivo
+    txt_archivo_diacenca = ft.Text(
+        value="Ningún archivo seleccionado de DIACENCA, seleccione uno",
+        size=16,
+    )
+    txt_archivo_novo = ft.Text(
+        value="Ningún archivo seleccionado de NOVO, seleccione uno",
+        size=16,
+    )
 
-    async def on_files_selected(e: ft.FilePickerResultEvent):
+    # Mensaje global de progreso / éxito / error
+    status_text = ft.Text(value="", size=18, weight=ft.FontWeight.W_500)
+
+    # --- Selectores de archivos de pedidos ---
+    async def on_diacenca_selected(e: ft.FilePickerResultEvent):
         if e.files:
-            archivo_seleccionado["path"] = e.files[0].path
-            warning_text.value = f"Archivo seleccionado: {archivo_seleccionado['path']}"
-            boton_convertir.disabled = False
+            archivos_seleccionados["diacenca"] = e.files[0].path
+            nombre = os.path.basename(e.files[0].path)
+            txt_archivo_diacenca.value = f"DIACENCA seleccionado: {nombre}"
+            txt_archivo_diacenca.color = ft.Colors.GREEN_700
+            boton_convertir_diacenca.disabled = False
         else:
-            warning_text.value = "Selección cancelada"
-            archivo_seleccionado["path"] = None
-            boton_convertir.disabled = True
+            archivos_seleccionados["diacenca"] = None
+            txt_archivo_diacenca.value = "Ningún archivo seleccionado de DIACENCA, seleccione uno"
+            txt_archivo_diacenca.color = None
+            boton_convertir_diacenca.disabled = True
         page.update()
 
+    async def on_novo_selected(e: ft.FilePickerResultEvent):
+        if e.files:
+            archivos_seleccionados["novo"] = e.files[0].path
+            nombre = os.path.basename(e.files[0].path)
+            txt_archivo_novo.value = f"NOVO seleccionado: {nombre}"
+            txt_archivo_novo.color = ft.Colors.GREEN_700
+            boton_convertir_novo.disabled = False
+        else:
+            archivos_seleccionados["novo"] = None
+            txt_archivo_novo.value = "Ningún archivo seleccionado de NOVO, seleccione uno"
+            txt_archivo_novo.color = None
+            boton_convertir_novo.disabled = True
+        page.update()
+
+    # --- Selectores de configuración (AppBar) ---
     async def on_mapeo_selected(e: ft.ControlEvent):
         archivo = await ft.FilePicker().pick_files(
             allow_multiple=False,
@@ -67,19 +100,18 @@ async def main(page: ft.Page):
             await prefs.set(CLAVE_MAPEO, ruta)
             txt_ruta.value = f"Ruta de mapeo de productos: {ruta}"
             page.update()
-    
+
     async def on_rutas_zonas_selected(e: ft.ControlEvent):
-      archivo = await ft.FilePicker().pick_files(
-        allow_multiple=False,
-        allowed_extensions=['xlsx' , 'xls'],
-        dialog_title="Seleccione el archivo de zonas"
-      )
-      
-      if archivo:
-        ruta =archivo[0].path
-        await prefs.set(CLAVE_ZONA, ruta)
-        txt_ruta_zonas.value = f"Ruta de zonas: {ruta}"
-        page.update()
+        archivo = await ft.FilePicker().pick_files(
+            allow_multiple=False,
+            allowed_extensions=["xlsx", "xls"],
+            dialog_title="Seleccione el archivo de zonas",
+        )
+        if archivo:
+            ruta = archivo[0].path
+            await prefs.set(CLAVE_ZONA, ruta)
+            txt_ruta_zonas.value = f"Ruta para las zonas: {ruta}"
+            page.update()
 
     async def on_ruta_salida_selected(e: ft.ControlEvent):
         carpeta = await ft.FilePicker().get_directory_path(
@@ -102,44 +134,47 @@ async def main(page: ft.Page):
             txt_ruta_modelo.value = f"Ruta del modelo: {ruta}"
             page.update()
 
-    async def convertir_archivo(e):
-        # 1. Leer siempre los valores actualizados desde SharedPreferences
-        ruta_pedidos = archivo_seleccionado["path"]
+    # --- Función unificada de ejecución para DIACENCA y NOVO ---
+    async def ejecutar_conversion(tipo: str):
+        ruta_pedidos = archivos_seleccionados[tipo]
         ruta_mapeo = await prefs.get(CLAVE_MAPEO)
         ruta_salida = await prefs.get(CLAVE_SALIDA)
         ruta_modelo = await prefs.get(CLAVE_MODELO)
         ruta_zonas = await prefs.get(CLAVE_ZONA)
 
-        # 2. Validar que las 4 rutas existan antes de llamar a procesar_pedidos
         if not all([ruta_pedidos, ruta_mapeo, ruta_salida, ruta_modelo, ruta_zonas]):
-            warning_text.value = "⚠️ Faltan rutas por configurar en el menú superior."
-            warning_text.color = ft.Colors.AMBER_700
+            status_text.value = "⚠️ Faltan rutas por configurar en el menú superior."
+            status_text.color = ft.Colors.AMBER_700
             page.update()
             return
 
-        warning_text.value = "Procesando el archivo, espere..."
-        warning_text.color = ft.Colors.BLUE_700
-        boton_convertir.disabled = True
+        funcion_proceso = procesar_pedidos if tipo == "diacenca" else procesar_pedidos_novo
+        nombre_salida = f"pedidos_convertidos_{tipo}.xlsx"
+
+        status_text.value = f"Procesando pedidos {tipo.upper()}, espere..."
+        status_text.color = ft.Colors.BLUE_700
+        boton_convertir_diacenca.disabled = True
+        boton_convertir_novo.disabled = True
         page.update()
 
         try:
-            # 3. Ejecutar en hilo separado sin bloquear la UI
             salida = await asyncio.to_thread(
-                procesar_pedidos,
+                funcion_proceso,
                 ruta_pedidos,
                 ruta_mapeo,
                 ruta_salida,
                 ruta_modelo,
                 ruta_zonas,
             )
-            warning_text.value = "✅ Archivo guardado como: pedidos_convertidos_diacenca.xlsx"
-            warning_text.color = ft.Colors.GREEN_700
-            if salida["no_mapeados"]:
+            status_text.value = f"✅ ({tipo.upper()}) Guardado como: {nombre_salida} ({salida['total_clientes']} pedidos)"
+            status_text.color = ft.Colors.GREEN_700
+
+            if salida.get("no_mapeados"):
                 lista_faltantes = "\n".join(f"• {p}" for p in salida["no_mapeados"])
                 dlg = ft.AlertDialog(
-                    title="⚠️ Productos omitidos (sin mapeo)",
+                    title=ft.Text(f"⚠️ Productos omitidos en {tipo.upper()} (sin mapeo)"),
                     content=ft.Text(
-                        f"El archivo se genero, pero estos productos no estan en tu lista de mapeo:\n\n{lista_faltantes}",
+                        f"El archivo se generó, pero estos productos no están en tu lista de mapeo:\n\n{lista_faltantes}",
                         selectable=True,
                     ),
                     actions=[
@@ -148,10 +183,11 @@ async def main(page: ft.Page):
                 )
                 page.open(dlg)
         except Exception as ex:
-            warning_text.value = f"❌ Error durante la conversión: {ex}"
-            warning_text.color = ft.Colors.RED_700
+            status_text.value = f"❌ Error ({tipo.upper()}): {ex}"
+            status_text.color = ft.Colors.RED_700
         finally:
-            boton_convertir.disabled = False
+            boton_convertir_diacenca.disabled = archivos_seleccionados["diacenca"] is None
+            boton_convertir_novo.disabled = archivos_seleccionados["novo"] is None
             page.update()
 
     page.appbar = ft.AppBar(
@@ -191,42 +227,83 @@ async def main(page: ft.Page):
     )
 
     title = ft.Text(
-        value="Ingrese el archivo de pedidos a convertir",
-        size=30,
+        value="Ingrese los archivos de pedidos a convertir",
+        size=28,
         weight=ft.FontWeight.BOLD,
     )
 
-    file_picker = ft.FilePicker(on_result=on_files_selected)
-    page.services.append(file_picker)
+    # FilePickers independientes
+    picker_diacenca = ft.FilePicker(on_result=on_diacenca_selected)
+    picker_novo = ft.FilePicker(on_result=on_novo_selected)
+    page.services.extend([picker_diacenca, picker_novo])
 
-    boton_abrir = ft.Button(
-        "Buscar Archivo",
+    boton_buscar_diacenca = ft.Button(
+        "Buscar DIACENCA",
         icon=ft.Icons.UPLOAD_FILE,
         action=ft.PickFiles(
-            file_picker,
+            picker_diacenca,
             allow_multiple=False,
-            dialog_title="Seleccione un archivo",
+            dialog_title="Seleccione el archivo de pedidos DIACENCA",
             allowed_extensions=["xlsx", "xls"],
         ),
     )
 
-    boton_convertir = ft.Button(
-        "Convertir Archivo",
+    boton_buscar_novo = ft.Button(
+        "Buscar NOVO",
+        icon=ft.Icons.UPLOAD_FILE,
+        action=ft.PickFiles(
+            picker_novo,
+            allow_multiple=False,
+            dialog_title="Seleccione el archivo de pedidos NOVO",
+            allowed_extensions=["xlsx", "xls"],
+        ),
+    )
+
+    # Filas horizontales: Texto a la izquierda + Botón de buscar al lado
+    fila_diacenca = ft.Row(
+        controls=[txt_archivo_diacenca, boton_buscar_diacenca],
+        alignment=ft.MainAxisAlignment.CENTER,
+        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+    )
+
+    fila_novo = ft.Row(
+        controls=[txt_archivo_novo, boton_buscar_novo],
+        alignment=ft.MainAxisAlignment.CENTER,
+        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+    )
+
+    # Botones de conversión independientes
+    boton_convertir_diacenca = ft.Button(
+        "Convertir Pedidos DIACENCA",
         icon=ft.Icons.PLAY_ARROW,
         disabled=True,
-        on_click=convertir_archivo,
+        on_click=lambda _: page.run_task(ejecutar_conversion, "diacenca"),
+    )
+
+    boton_convertir_novo = ft.Button(
+        "Convertir Pedidos NOVO",
+        icon=ft.Icons.PLAY_ARROW,
+        disabled=True,
+        on_click=lambda _: page.run_task(ejecutar_conversion, "novo"),
+    )
+
+    fila_botones_convertir = ft.Row(
+        controls=[boton_convertir_diacenca, boton_convertir_novo],
+        alignment=ft.MainAxisAlignment.CENTER,
+        spacing=20,
     )
 
     page.add(
         title,
-        warning_text,
-        boton_abrir,
+        fila_diacenca,
+        fila_novo,
+        status_text,
         ft.Divider(height=20, color=ft.Colors.BLUE_50),
-        boton_convertir,
+        fila_botones_convertir,
         txt_ruta,
         txt_ruta_salida,
         txt_ruta_modelo,
-        txt_ruta_zonas
+        txt_ruta_zonas,
     )
 
 
