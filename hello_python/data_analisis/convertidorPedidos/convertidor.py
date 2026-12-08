@@ -95,7 +95,7 @@ def procesar_pedidos(ruta_archivo: str, ruta_mapeo: str, ruta_salida: str, ruta_
 
     # 3. Pivot Table
     pivot = df.pivot_table(
-        index=['Nombre Cliente', '# Ref. Pedido', 'Comentarios', 'Zona'],
+        index=['Nombre Cliente', '# Ref. Pedido', 'Comentarios', 'Zona', 'Nombre Vendedor'],
         columns='Nombre Producto',
         values='Cantidad Pedida',
         aggfunc='sum',
@@ -133,6 +133,7 @@ def procesar_pedidos(ruta_archivo: str, ruta_mapeo: str, ruta_salida: str, ruta_
     col_client_idx = col_map.get("cliente") or 9
     col_comentario_idx = col_map.get("comentario") or 2
     col_zona_idx = col_map.get("zona") or 6
+    col_vendedor_idx = col_map.get("vendedor") or 4
 
     for i, (_, row) in enumerate(pivot.iterrows()):
         fila_actual = 2 + i
@@ -140,6 +141,7 @@ def procesar_pedidos(ruta_archivo: str, ruta_mapeo: str, ruta_salida: str, ruta_
         ws.cell(row=fila_actual, column=col_comentario_idx, value=str(row['Comentarios']))
         ws.cell(row=fila_actual, column=col_ref_idx, value=row['# Ref. Pedido'])
         ws.cell(row=fila_actual, column=col_zona_idx, value=row['Zona'])
+        ws.cell(row=fila_actual, column=col_vendedor_idx, value=row['Nombre Vendedor'])
 
         for prod_sistema, header_plantilla in mapeo_productos.items():
             if prod_sistema in row and row[prod_sistema] > 0:
@@ -197,7 +199,7 @@ def procesar_pedidos_novo(ruta_archivo: str, ruta_mapeo: str, ruta_salida: str, 
 
     # 3. Pivot Table (incluyendo 'Zona')
     pivot = df.pivot_table(
-        index=['Nombre Cliente', '# Ref. Pedido', 'Comentarios', 'Zona'],
+        index=['Nombre Cliente', '# Ref. Pedido', 'Comentarios', 'Zona', 'Nombre Vendedor'],
         columns='Nombre Producto',
         values='Cantidad Pedida',
         aggfunc='sum',
@@ -233,6 +235,7 @@ def procesar_pedidos_novo(ruta_archivo: str, ruta_mapeo: str, ruta_salida: str, 
     col_client_idx = col_map.get("cliente") or 9
     col_comentario_idx = col_map.get("comentario") or 2
     col_zona_idx = col_map.get("zona") or 6
+    col_vendedor_idx = col_map.get("zona") or 4
 
     for i, (_, row) in enumerate(pivot.iterrows()):
         fila_actual = 2 + i
@@ -240,6 +243,7 @@ def procesar_pedidos_novo(ruta_archivo: str, ruta_mapeo: str, ruta_salida: str, 
         ws.cell(row=fila_actual, column=col_comentario_idx, value=str(row['Comentarios']))
         ws.cell(row=fila_actual, column=col_ref_idx, value=row['# Ref. Pedido'])
         ws.cell(row=fila_actual, column=col_zona_idx, value=row['Zona'])
+        ws.cell(row= fila_actual, column= col_vendedor_idx, value=row['Nombre Vendedor'])
 
         for prod_sistema, header_plantilla in mapeo_productos.items():
             if prod_sistema in row and row[prod_sistema] > 0:
