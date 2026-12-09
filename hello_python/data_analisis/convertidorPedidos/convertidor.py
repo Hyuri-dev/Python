@@ -235,7 +235,7 @@ def procesar_pedidos_novo(ruta_archivo: str, ruta_mapeo: str, ruta_salida: str, 
     col_client_idx = col_map.get("cliente") or 9
     col_comentario_idx = col_map.get("comentario") or 2
     col_zona_idx = col_map.get("zona") or 6
-    col_vendedor_idx = col_map.get("zona") or 4
+    col_vendedor_idx = col_map.get("vendedor") or 4
 
     for i, (_, row) in enumerate(pivot.iterrows()):
         fila_actual = 2 + i

@@ -178,10 +178,10 @@ async def main(page: ft.Page):
                         selectable=True,
                     ),
                     actions=[
-                        ft.TextButton("Entendido", on_click=lambda _: page.close(dlg))
+                        ft.TextButton("Entendido", on_click=lambda _: page.pop_dialog(dlg))
                     ],
                 )
-                page.open(dlg)
+                page.show_dialog(dlg)
         except Exception as ex:
             status_text.value = f"❌ Error ({tipo.upper()}): {ex}"
             status_text.color = ft.Colors.RED_700
